@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ExitFlow Parking — Pedir meu carro</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Inter',sans-serif;background:#f8fafc;color:#1e293b;min-height:100vh;display:flex;flex-direction:column}
+
+    header{background:#1e3a5f;color:#fff;padding:18px 24px;display:flex;align-items:center;gap:10px}
+    header .logo{font-size:18px;font-weight:800}
+    header .logo span{color:#f97316}
+    header .tagline{font-size:12px;color:rgba(255,255,255,.6);margin-top:1px}
+
+    .main{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding:28px 20px 40px}
+
+    /* States */
+    #stateLoading,#stateError,#stateReady,#stateRequested{display:none;width:100%;max-width:400px}
+    #stateLoading.show,#stateError.show,#stateReady.show,#stateRequested.show{display:flex;flex-direction:column;align-items:center}
+
+    /* Loading */
+    .spinner{width:44px;height:44px;border:4px solid #e2e8f0;border-top-color:#f97316;border-radius:50%;animation:spin .8s linear infinite;margin:40px auto 16px}
+    @keyframes spin{to{transform:rotate(360deg)}}
+    .loading-text{color:#64748b;font-size:15px}
+
+    /* Error */
+    .error-icon{font-size:56px;margin:30px 0 12px;text-align:center}
+    .error-title{font-size:20px;font-weight:700;color:#1e293b;margin-bottom:8px;text-align:center}
+    .error-msg{color:#64748b;font-size:15px;text-align:center;line-height:1.6}
+
+    /* Car card */
+    .car-card{background:#fff;border-radius:16px;padding:24px;width:100%;border:1px solid #e2e8f0;box-shadow:0 2px 12px rgba(0,0,0,.07);margin-bottom:24px}
+    .car-icon{font-size:52px;text-align:center;margin-bottom:16px}
+    .car-plate{display:inline-block;background:#1e3a5f;color:#fff;font-size:20px;font-weight:800;letter-spacing:3px;padding:8px 20px;border-radius:8px;margin:0 auto 16px;font-family:monospace}
+    .car-info-row{display:flex;justify-content:space-between;align-items:center;padding:10px 0;border-bottom:1px solid #f1f5f9}
+    .car-info-row:last-child{border-bottom:none}
+    .car-info-row .lbl{font-size:13px;color:#94a3b8;font-weight:500}
+    .car-info-row .val{font-size:14px;color:#1e293b;font-weight:600}
+
+    /* Request button */
+    .btn-request{background:#f97316;color:#fff;border:none;border-radius:14px;font-size:18px;font-weight:700;font-family:'Inter',sans-serif;padding:18px 32px;width:100%;cursor:pointer;transition:.2s;box-shadow:0 4px 20px rgba(249,115,22,.35);display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:12px}
+    .btn-request:hover{background:#ea6c0a;transform:translateY(-2px);box-shadow:0 6px 24px rgba(249,115,22,.4)}
+    .btn-request:active{transform:none;box-shadow:0 2px 8px rgba(249,115,22,.3)}
+    .btn-request:disabled{background:#fbbf7a;cursor:not-allowed;transform:none;box-shadow:none}
+    .request-hint{font-size:13px;color:#94a3b8;text-align:center}
+
+    /* Status tracker */
+    .status-card{background:#fff;border-radius:16px;padding:24px;width:100%;border:1px solid #e2e8f0;box-shadow:0 2px 12px rgba(0,0,0,.07)}
+    .status-title{font-size:14px;font-weight:600;color:#64748b;text-transform:uppercase;letter-spacing:.06em;margin-bottom:20px;text-align:center}
+
+    .steps{display:flex;flex-direction:column;gap:0}
+    .step{display:flex;align-items:flex-start;gap:16px;padding:14px 0;position:relative}
+    .step:not(:last-child)::after{content:'';position:absolute;left:19px;top:46px;width:2px;height:calc(100% - 20px);background:#e2e8f0}
+    .step.done::after{background:#22c55e}
+    .step.active::after{background:linear-gradient(to bottom,#f97316,#e2e8f0)}
+
+    .step-icon{width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;background:#f1f5f9;color:#94a3b8;border:2px solid #e2e8f0;position:relative;z-index:1;transition:.4s}
+    .step.done .step-icon{background:#22c55e;border-color:#22c55e;color:#fff}
+    .step.active .step-icon{background:#f97316;border-color:#f97316;color:#fff;animation:pulse-icon 2s infinite}
+    @keyframes pulse-icon{0%,100%{box-shadow:0 0 0 0 rgba(249,115,22,.4)}50%{box-shadow:0 0 0 8px rgba(249,115,22,0)}}
+
+    .step-text .s-label{font-size:15px;font-weight:600;color:#94a3b8}
+    .step.done .step-text .s-label,
+    .step.active .step-text .s-label{color:#1e293b}
+    .step-text .s-desc{font-size:13px;color:#94a3b8;margin-top:2px;line-height:1.5}
+    .step.active .step-text .s-desc{color:#64748b}
+
+    /* Pronto state */
+    .pronto-banner{background:linear-gradient(135deg,#16a34a,#22c55e);color:#fff;border-radius:16px;padding:28px 24px;text-align:center;width:100%;margin-bottom:20px;box-shadow:0 4px 20px rgba(34,197,94,.3)}
+    .pronto-banner .icon{font-size:56px;margin-bottom:12px}
+    .pronto-banner h2{font-size:22px;font-weight:800;margin-bottom:6px}
+    .pronto-banner p{font-size:14px;opacity:.9;line-height:1.6}
+
+    /* Timer */
+    .timer{font-size:13px;color:#64748b;text-align:center;margin-top:16px}
+    .timer strong{color:#f97316}
+
+    footer{text-align:center;padding:20px;font-size:12px;color:#94a3b8}
+  </style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="logo">🅿️ Exit<span>Flow</span></div>
+    <div class="tagline">Seu carro quando você precisar</div>
+  </div>
+</header>
+
+<div class="main">
+
+  <!-- Loading -->
+  <div id="stateLoading" class="show">
+    <div class="spinner"></div>
+    <p class="loading-text">Carregando seu ticket...</p>
+  </div>
+
+  <!-- Error -->
+  <div id="stateError">
+    <div class="error-icon">⚠️</div>
+    <div class="error-title" id="errTitle">Ticket não encontrado</div>
+    <div class="error-msg" id="errMsg">Verifique o QR code ou entre em contato com a recepção.</div>
+  </div>
+
+  <!-- Ready to request -->
+  <div id="stateReady">
+    <div class="car-card">
+      <div class="car-icon">🚗</div>
+      <div style="text-align:center">
+        <div class="car-plate" id="rPlate"></div>
+      </div>
+      <div style="margin-top:16px">
+        <div class="car-info-row">
+          <span class="lbl">Veículo</span>
+          <span class="val" id="rModel"></span>
+        </div>
+        <div class="car-info-row">
+          <span class="lbl">Cor</span>
+          <span class="val" id="rColor"></span>
+        </div>
+        <div class="car-info-row">
+          <span class="lbl">Vaga</span>
+          <span class="val" id="rSpot"></span>
+        </div>
+      </div>
+    </div>
+
+    <button class="btn-request" id="btnRequest" onclick="requestCar()">
+      🚗 Quero meu carro agora
+    </button>
+    <p class="request-hint">Toque quando estiver saindo. Seu carro estará pronto!</p>
+  </div>
+
+  <!-- Requested / In progress -->
+  <div id="stateRequested">
+    <div class="car-card" style="margin-bottom:24px">
+      <div class="car-icon">🚗</div>
+      <div style="text-align:center">
+        <div class="car-plate" id="tPlate"></div>
+      </div>
+      <div style="margin-top:16px">
+        <div class="car-info-row">
+          <span class="lbl">Veículo</span>
+          <span class="val" id="tModel"></span>
+        </div>
+        <div class="car-info-row">
+          <span class="lbl">Vaga</span>
+          <span class="val" id="tSpot"></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pronto banner (only shown when entregue) -->
+    <div class="pronto-banner" id="prontoBanner" style="display:none">
+      <div class="icon">🎉</div>
+      <h2>Carro pronto!</h2>
+      <p>Seu veículo está aguardando na saída.<br>Boa viagem!</p>
+    </div>
+
+    <!-- Steps tracker -->
+    <div class="status-card" id="stepsCard">
+      <div class="status-title">Status do pedido</div>
+      <div class="steps">
+        <div class="step" id="step1">
+          <div class="step-icon">📨</div>
+          <div class="step-text">
+            <div class="s-label">Pedido enviado</div>
+            <div class="s-desc">Atendente foi notificado</div>
+          </div>
+        </div>
+        <div class="step" id="step2">
+          <div class="step-icon">✅</div>
+          <div class="step-text">
+            <div class="s-label">Confirmado</div>
+            <div class="s-desc">Atendente confirmou o pedido</div>
+          </div>
+        </div>
+        <div class="step" id="step3">
+          <div class="step-icon">🚗</div>
+          <div class="step-text">
+            <div class="s-label">Indo buscar</div>
+            <div class="s-desc">Seu carro está a caminho da saída</div>
+          </div>
+        </div>
+        <div class="step" id="step4">
+          <div class="step-icon">🎉</div>
+          <div class="step-text">
+            <div class="s-label">Pronto na saída!</div>
+            <div class="s-desc">Seu veículo está aguardando você</div>
+          </div>
+        </div>
+      </div>
+      <div class="timer" id="timer" style="display:none">
+        Pedido feito há <strong id="timerVal">0 min</strong>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<footer>ExitFlow Parking &copy; 2026</footer>
+
+<script>
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+
+  const params = new URLSearchParams(window.location.search);
+  const ticketId = params.get('t');
+  let ticketData = null;
+  let requestedAt = null;
+  let timerInterval = null;
+
+  function show(stateId) {
+    ['stateLoading','stateError','stateReady','stateRequested'].forEach(id => {
+      document.getElementById(id).classList.remove('show');
+    });
+    document.getElementById(stateId).classList.add('show');
+  }
+
+  function populateReady(data) {
+    document.getElementById('rPlate').textContent = data.plate;
+    document.getElementById('rModel').textContent = data.model;
+    document.getElementById('rColor').textContent = data.color;
+    document.getElementById('rSpot').textContent = 'Vaga ' + data.spot;
+  }
+
+  function populateTracking(data) {
+    document.getElementById('tPlate').textContent = data.plate;
+    document.getElementById('tModel').textContent = data.model + ' ' + data.color;
+    document.getElementById('tSpot').textContent = 'Vaga ' + data.spot;
+  }
+
+  const stepOrder = ['pedido', 'confirmado', 'a_caminho', 'entregue'];
+
+  function updateSteps(status) {
+    const idx = stepOrder.indexOf(status);
+    const steps = ['step1','step2','step3','step4'];
+    steps.forEach((sid, i) => {
+      const el = document.getElementById(sid);
+      el.classList.remove('done','active');
+      if (i < idx) el.classList.add('done');
+      else if (i === idx) el.classList.add('active');
+    });
+
+    const pronto = document.getElementById('prontoBanner');
+    const stepsCard = document.getElementById('stepsCard');
+    if (status === 'entregue') {
+      pronto.style.display = 'block';
+      stepsCard.style.display = 'none';
+      clearInterval(timerInterval);
+      document.getElementById('timer').style.display = 'none';
+    } else {
+      pronto.style.display = 'none';
+      stepsCard.style.display = 'block';
+    }
+  }
+
+  function startTimer(ts) {
+    if (!ts) return;
+    requestedAt = ts.toDate ? ts.toDate() : new Date(ts);
+    document.getElementById('timer').style.display = 'block';
+    function tick() {
+      const diff = Math.floor((Date.now() - requestedAt) / 60000);
+      document.getElementById('timerVal').textContent = diff < 1 ? 'menos de 1 min' : `${diff} min`;
+    }
+    tick();
+    clearInterval(timerInterval);
+    timerInterval = setInterval(tick, 30000);
+  }
+
+  function handleStatus(data) {
+    ticketData = data;
+    if (data.status === 'aguardando') {
+      populateReady(data);
+      show('stateReady');
+    } else {
+      populateTracking(data);
+      show('stateRequested');
+      updateSteps(data.status);
+      if (data.requestedAt) startTimer(data.requestedAt);
+    }
+  }
+
+  async function requestCar() {
+    if (!ticketId || !ticketData) return;
+    const btn = document.getElementById('btnRequest');
+    btn.disabled = true;
+    btn.textContent = 'Enviando pedido...';
+    try {
+      await db.collection('tickets').doc(ticketId).update({
+        status: 'pedido',
+        requestedAt: firebase.firestore.FieldValue.serverTimestamp(),
+      });
+    } catch(err) {
+      btn.disabled = false;
+      btn.innerHTML = '🚗 Quero meu carro agora';
+      alert('Erro ao enviar pedido. Tente novamente.');
+    }
+  }
+
+  function init() {
+    if (!ticketId) {
+      show('stateError');
+      document.getElementById('errTitle').textContent = 'QR Code inválido';
+      document.getElementById('errMsg').textContent = 'Nenhum ticket foi identificado. Use o QR code do seu recibo de estacionamento.';
+      return;
+    }
+
+    db.collection('tickets').doc(ticketId).onSnapshot(snap => {
+      if (!snap.exists) {
+        show('stateError');
+        document.getElementById('errTitle').textContent = 'Ticket não encontrado';
+        document.getElementById('errMsg').textContent = `O ticket #${ticketId} não foi encontrado. Verifique o QR code ou fale com a recepção.`;
+        return;
+      }
+      handleStatus(snap.data());
+    }, err => {
+      show('stateError');
+      document.getElementById('errTitle').textContent = 'Erro de conexão';
+      document.getElementById('errMsg').textContent = 'Não foi possível conectar. Verifique sua internet e tente novamente.';
+    });
+  }
+
+  init();
+</script>
+</body>
+</html>

@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ExitFlow Parking — Painel</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+  <script src="firebase-config.js"></script>
+  <style>
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{font-family:'Inter',sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;display:flex;flex-direction:column}
+
+    nav{background:#1e293b;padding:0 24px;display:flex;align-items:center;height:60px;gap:12px;border-bottom:1px solid rgba(255,255,255,.06)}
+    .logo{font-size:20px;font-weight:800;flex:1;color:#fff}
+    .logo span{color:#f97316}
+    nav a{color:rgba(255,255,255,.6);text-decoration:none;font-size:14px;font-weight:500;padding:6px 14px;border-radius:8px;transition:.2s}
+    nav a:hover,nav a.active{color:#fff;background:rgba(255,255,255,.08)}
+    .notif-btn{background:rgba(255,255,255,.08);border:none;color:rgba(255,255,255,.7);padding:7px 14px;border-radius:8px;font-size:13px;font-weight:500;cursor:pointer;font-family:'Inter',sans-serif;transition:.2s}
+    .notif-btn:hover{background:rgba(255,255,255,.14);color:#fff}
+    .notif-btn.on{color:#22c55e;background:rgba(34,197,94,.1)}
+
+    .stats-bar{background:#1e293b;border-bottom:1px solid rgba(255,255,255,.06);padding:16px 24px;display:flex;gap:24px;flex-wrap:wrap}
+    .stat{display:flex;align-items:center;gap:8px}
+    .stat .dot{width:8px;height:8px;border-radius:50%}
+    .stat .num{font-size:22px;font-weight:800;line-height:1}
+    .stat .lbl{font-size:12px;color:#64748b;font-weight:500}
+
+    .filters{padding:16px 24px;display:flex;gap:8px;overflow-x:auto;border-bottom:1px solid rgba(255,255,255,.04)}
+    .filter-btn{background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:rgba(255,255,255,.6);padding:7px 16px;border-radius:20px;font-size:13px;font-weight:500;cursor:pointer;font-family:'Inter',sans-serif;transition:.2s;white-space:nowrap;flex-shrink:0}
+    .filter-btn:hover{background:rgba(255,255,255,.1);color:#fff}
+    .filter-btn.active{background:#f97316;border-color:#f97316;color:#fff}
+
+    .cards-area{flex:1;padding:20px 24px;overflow-y:auto}
+
+    .section-title{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:#475569;margin-bottom:12px;padding-left:2px}
+
+    .card{background:#1e293b;border-radius:14px;padding:20px;margin-bottom:12px;border-left:4px solid transparent;border:1px solid rgba(255,255,255,.06);border-left-width:4px;position:relative;overflow:hidden;transition:.2s}
+    .card.status-pedido{border-left-color:#f97316}
+    .card.status-confirmado{border-left-color:#3b82f6}
+    .card.status-a_caminho{border-left-color:#8b5cf6}
+    .card.status-entregue{border-left-color:#22c55e;opacity:.55}
+
+    .card-header{display:flex;align-items:flex-start;justify-content:space-between;margin-bottom:14px;gap:12px}
+    .ticket-badge{background:rgba(249,115,22,.15);color:#f97316;font-size:12px;font-weight:800;letter-spacing:2px;padding:4px 10px;border-radius:6px;font-family:monospace}
+    .status-chip{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:600}
+    .sc-pedido{background:rgba(249,115,22,.15);color:#fb923c}
+    .sc-confirmado{background:rgba(59,130,246,.15);color:#60a5fa}
+    .sc-a_caminho{background:rgba(139,92,246,.15);color:#a78bfa}
+    .sc-entregue{background:rgba(34,197,94,.15);color:#4ade80}
+    .sdot{width:6px;height:6px;border-radius:50%;display:inline-block}
+    .sdot-pedido{background:#f97316;animation:blink 1.2s infinite}
+    .sdot-confirmado{background:#3b82f6}
+    .sdot-a_caminho{background:#8b5cf6;animation:blink 1.2s infinite}
+    .sdot-entregue{background:#22c55e}
+    @keyframes blink{0%,100%{opacity:1}50%{opacity:.2}}
+
+    .card-car{font-size:16px;font-weight:700;color:#f1f5f9;margin-bottom:4px}
+    .card-meta{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:#64748b;margin-bottom:16px}
+    .card-meta span{display:flex;align-items:center;gap:5px}
+
+    .card-actions{display:flex;gap:8px;flex-wrap:wrap}
+    .btn{padding:9px 18px;border:none;border-radius:8px;font-size:13px;font-weight:600;font-family:'Inter',sans-serif;cursor:pointer;transition:.2s;display:inline-flex;align-items:center;gap:6px}
+    .btn:hover{filter:brightness(1.1);transform:translateY(-1px)}
+    .btn:active{transform:none}
+    .btn:disabled{opacity:.5;cursor:not-allowed;transform:none}
+    .btn-confirm{background:#3b82f6;color:#fff}
+    .btn-go{background:#8b5cf6;color:#fff}
+    .btn-done{background:#22c55e;color:#fff}
+    .btn-ghost{background:rgba(255,255,255,.06);color:rgba(255,255,255,.5);border:1px solid rgba(255,255,255,.08)}
+    .btn-ghost:hover{background:rgba(255,255,255,.1);color:#fff}
+
+    .card-time{font-size:11px;color:#475569;margin-left:auto;white-space:nowrap}
+    .card-time.urgent{color:#f97316;font-weight:600}
+
+    .new-badge{position:absolute;top:12px;right:12px;background:#f97316;color:#fff;font-size:10px;font-weight:800;padding:2px 8px;border-radius:20px;letter-spacing:.05em;animation:fadeIn .3s ease}
+    @keyframes fadeIn{from{opacity:0;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+
+    .empty{display:flex;flex-direction:column;align-items:center;justify-content:center;padding:80px 20px;color:#334155;text-align:center}
+    .empty .icon{font-size:56px;margin-bottom:16px;opacity:.5}
+    .empty .title{font-size:18px;font-weight:700;margin-bottom:6px;color:#475569}
+    .empty .sub{font-size:14px;color:#334155}
+
+    .toast{position:fixed;bottom:24px;left:50%;transform:translateX(-50%) translateY(100px);background:#1e293b;border:1px solid rgba(249,115,22,.4);color:#fff;padding:14px 24px;border-radius:12px;font-size:14px;font-weight:600;box-shadow:0 8px 32px rgba(0,0,0,.4);transition:transform .3s ease;z-index:200;display:flex;align-items:center;gap:10px;white-space:nowrap}
+    .toast.show{transform:translateX(-50%) translateY(0)}
+    .toast .toast-icon{font-size:20px}
+
+    @media(max-width:600px){
+      .cards-area{padding:16px}
+      .stats-bar{gap:16px}
+      nav{padding:0 16px}
+    }
+  </style>
+</head>
+<body>
+
+<nav>
+  <div class="logo">🅿️ Exit<span>Flow</span></div>
+  <a href="painel.html" class="active">📋 Painel</a>
+  <a href="admin.html">⚙️ Admin</a>
+  <button class="notif-btn" id="notifBtn" onclick="toggleNotifications()">🔔 Notificações</button>
+</nav>
+
+<div class="stats-bar">
+  <div class="stat">
+    <div class="dot" style="background:#f97316"></div>
+    <div>
+      <div class="num" id="sPedidos">—</div>
+      <div class="lbl">Aguardando</div>
+    </div>
+  </div>
+  <div class="stat">
+    <div class="dot" style="background:#8b5cf6"></div>
+    <div>
+      <div class="num" id="sCaminho">—</div>
+      <div class="lbl">A caminho</div>
+    </div>
+  </div>
+  <div class="stat">
+    <div class="dot" style="background:#22c55e"></div>
+    <div>
+      <div class="num" id="sEntregues">—</div>
+      <div class="lbl">Entregues hoje</div>
+    </div>
+  </div>
+  <div class="stat" style="margin-left:auto">
+    <div>
+      <div class="num" id="sTotal" style="color:#475569">—</div>
+      <div class="lbl">Total hoje</div>
+    </div>
+  </div>
+</div>
+
+<div class="filters">
+  <button class="filter-btn active" data-filter="ativos" onclick="setFilter('ativos',this)">⚡ Ativos</button>
+  <button class="filter-btn" data-filter="pedido" onclick="setFilter('pedido',this)">🔔 Pedidos</button>
+  <button class="filter-btn" data-filter="confirmado" onclick="setFilter('confirmado',this)">✅ Confirmados</button>
+  <button class="filter-btn" data-filter="a_caminho" onclick="setFilter('a_caminho',this)">🚗 A caminho</button>
+  <button class="filter-btn" data-filter="entregue" onclick="setFilter('entregue',this)">✔️ Entregues</button>
+  <button class="filter-btn" data-filter="todos" onclick="setFilter('todos',this)">🗂️ Todos</button>
+</div>
+
+<div class="cards-area" id="cardsArea">
+  <div class="empty">
+    <div class="icon">⏳</div>
+    <div class="title">Carregando...</div>
+    <div class="sub">Conectando ao Firebase</div>
+  </div>
+</div>
+
+<div class="toast" id="toast">
+  <span class="toast-icon">🔔</span>
+  <span id="toastMsg">Novo pedido!</span>
+</div>
+
+<script>
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.firestore();
+
+  let tickets = [];
+  let seenIds = new Set();
+  let currentFilter = 'ativos';
+  let notifEnabled = false;
+  let audioCtx = null;
+
+  // ── Audio alert ───────────────────────────────────────────
+  function playBeep() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const notes = [880, 1100, 880];
+      notes.forEach((freq, i) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.frequency.value = freq;
+        osc.type = 'sine';
+        const t = audioCtx.currentTime + i * 0.15;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(0.4, t + 0.05);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + 0.25);
+        osc.start(t); osc.stop(t + 0.3);
+      });
+    } catch(e) {}
+  }
+
+  // ── Browser notifications ─────────────────────────────────
+  async function toggleNotifications() {
+    if (notifEnabled) {
+      notifEnabled = false;
+      document.getElementById('notifBtn').textContent = '🔔 Notificações';
+      document.getElementById('notifBtn').classList.remove('on');
+      return;
+    }
+    if (!('Notification' in window)) return alert('Seu navegador não suporta notificações.');
+    const perm = await Notification.requestPermission();
+    if (perm === 'granted') {
+      notifEnabled = true;
+      document.getElementById('notifBtn').innerHTML = '🔔 Notificações ON';
+      document.getElementById('notifBtn').classList.add('on');
+    }
+  }
+
+  function sendNotif(title, body) {
+    if (notifEnabled && Notification.permission === 'granted') {
+      new Notification(title, {body, icon: '/favicon.ico'});
+    }
+  }
+
+  // ── Toast ─────────────────────────────────────────────────
+  let toastTimer = null;
+  function showToast(msg) {
+    document.getElementById('toastMsg').textContent = msg;
+    const t = document.getElementById('toast');
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 4000);
+  }
+
+  // ── Filters ───────────────────────────────────────────────
+  function setFilter(f, btn) {
+    currentFilter = f;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    render();
+  }
+
+  function applyFilter(list) {
+    if (currentFilter === 'ativos') return list.filter(t => t.status !== 'entregue' && t.status !== 'aguardando');
+    if (currentFilter === 'todos') return list;
+    return list.filter(t => t.status === currentFilter);
+  }
+
+  // ── Helpers ───────────────────────────────────────────────
+  function elapsed(ts) {
+    if (!ts) return null;
+    const d = ts.toDate ? ts.toDate() : new Date(ts);
+    const mins = Math.floor((Date.now() - d) / 60000);
+    if (mins < 1) return 'agora';
+    if (mins === 1) return '1 min';
+    return `${mins} min`;
+  }
+
+  function fmtTime(ts) {
+    if (!ts) return '';
+    const d = ts.toDate ? ts.toDate() : new Date(ts);
+    return d.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'});
+  }
+
+  const statusLabel = {
+    aguardando: ['','Aguardando'],
+    pedido:     ['🔔','Pedido'],
+    confirmado: ['✅','Confirmado'],
+    a_caminho:  ['🚗','A Caminho'],
+    entregue:   ['✔️','Entregue'],
+  };
+
+  // ── Actions ───────────────────────────────────────────────
+  async function updateStatus(id, status, field) {
+    const update = {status};
+    if (field) update[field] = firebase.firestore.FieldValue.serverTimestamp();
+    await db.collection('tickets').doc(id).update(update);
+  }
+
+  // ── Render ────────────────────────────────────────────────
+  function renderCard(t) {
+    const [icon, label] = statusLabel[t.status] || ['',''];
+    const mins = t.requestedAt ? elapsed(t.requestedAt) : null;
+    const isNew = t.status === 'pedido' && seenIds.has(t.id) && !t._seen;
+    const urgentMins = mins && parseInt(mins) >= 5;
+
+    const actions = (() => {
+      if (t.status === 'pedido') return `
+        <button class="btn btn-confirm" onclick="updateStatus('${t.id}','confirmado','confirmedAt')">✅ Confirmar</button>
+        <button class="btn btn-go" onclick="updateStatus('${t.id}','a_caminho','inTransitAt')">🚗 A Caminho</button>
+      `;
+      if (t.status === 'confirmado') return `
+        <button class="btn btn-go" onclick="updateStatus('${t.id}','a_caminho','inTransitAt')">🚗 A Caminho</button>
+      `;
+      if (t.status === 'a_caminho') return `
+        <button class="btn btn-done" onclick="updateStatus('${t.id}','entregue','deliveredAt')">🎉 Marcar Entregue</button>
+      `;
+      if (t.status === 'entregue') return `
+        <span style="font-size:13px;color:#22c55e;font-weight:600">✔ Entregue às ${fmtTime(t.deliveredAt)}</span>
+      `;
+      return '';
+    })();
+
+    return `
+      <div class="card status-${t.status}">
+        ${t.status === 'pedido' && !t._seen ? `<div class="new-badge">NOVO</div>` : ''}
+        <div class="card-header">
+          <div>
+            <span class="ticket-badge">#${t.id}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="status-chip sc-${t.status}">
+              <span class="sdot sdot-${t.status}"></span>${icon} ${label}
+            </span>
+          </div>
+        </div>
+        <div class="card-car">${t.model} <span style="color:#64748b;font-weight:500">${t.color}</span></div>
+        <div class="card-meta">
+          <span>🚗 ${t.plate}</span>
+          <span>📍 Vaga ${t.spot}</span>
+          ${mins ? `<span class="${urgentMins?'card-time urgent':'card-time'}">⏱ ${mins} ${t.status==='pedido'?'esperando':''}</span>` : ''}
+          ${t.phone ? `<span>📱 ${t.phone}</span>` : ''}
+        </div>
+        <div class="card-actions">${actions}</div>
+      </div>
+    `;
+  }
+
+  function render() {
+    const list = applyFilter(tickets);
+    const area = document.getElementById('cardsArea');
+
+    if (!list.length) {
+      const msgs = {
+        ativos:    ['⚡','Nenhum pedido ativo','Quando um cliente pedir o carro, aparece aqui.'],
+        pedido:    ['🔔','Sem pedidos pendentes','Nenhum cliente solicitou o carro ainda.'],
+        confirmado:['✅','Nenhum pedido confirmado',''],
+        a_caminho: ['🚗','Nenhum carro a caminho',''],
+        entregue:  ['✔️','Nenhum carro entregue hoje',''],
+        todos:     ['📭','Nenhum ticket hoje','Crie tickets no painel Admin.'],
+      };
+      const [icon, title, sub] = msgs[currentFilter] || ['📭','Vazio',''];
+      area.innerHTML = `<div class="empty"><div class="icon">${icon}</div><div class="title">${title}</div><div class="sub">${sub}</div></div>`;
+      return;
+    }
+
+    const sorted = [...list].sort((a,b) => {
+      const order = {pedido:0, confirmado:1, a_caminho:2, entregue:3, aguardando:4};
+      if (order[a.status] !== order[b.status]) return order[a.status] - order[b.status];
+      const ta = a.requestedAt?.toDate?.() ?? a.createdAt?.toDate?.() ?? 0;
+      const tb = b.requestedAt?.toDate?.() ?? b.createdAt?.toDate?.() ?? 0;
+      return ta - tb;
+    });
+
+    area.innerHTML = sorted.map(t => renderCard(t)).join('');
+  }
+
+  function updateStats() {
+    document.getElementById('sPedidos').textContent =
+      tickets.filter(t => t.status==='pedido'||t.status==='confirmado').length;
+    document.getElementById('sCaminho').textContent =
+      tickets.filter(t => t.status==='a_caminho').length;
+    document.getElementById('sEntregues').textContent =
+      tickets.filter(t => t.status==='entregue').length;
+    document.getElementById('sTotal').textContent = tickets.length;
+
+    const pending = tickets.filter(t => t.status==='pedido').length;
+    document.title = pending > 0
+      ? `(${pending}) ExitFlow Parking — Painel`
+      : 'ExitFlow Parking — Painel';
+  }
+
+  // ── Load tickets ──────────────────────────────────────────
+  function init() {
+    const today = new Date(); today.setHours(0,0,0,0);
+    db.collection('tickets')
+      .where('createdAt', '>=', firebase.firestore.Timestamp.fromDate(today))
+      .orderBy('createdAt', 'desc')
+      .onSnapshot(snap => {
+        const newTickets = snap.docs.map(d => ({id: d.id, ...d.data()}));
+
+        // Detect new "pedido" status that we haven't alerted yet
+        let hasNewPedido = false;
+        newTickets.forEach(t => {
+          if (t.status === 'pedido' && !seenIds.has(t.id)) {
+            if (tickets.length > 0) {  // skip on initial load
+              hasNewPedido = true;
+              playBeep();
+              sendNotif('🔔 Novo pedido!', `${t.plate} — ${t.model} ${t.color} (Vaga ${t.spot})`);
+              showToast(`Novo pedido: ${t.plate} – Vaga ${t.spot}`);
+            }
+          }
+          if (t.status === 'pedido') seenIds.add(t.id);
+        });
+
+        tickets = newTickets;
+        render();
+        updateStats();
+      });
+  }
+
+  // Refresh elapsed times every minute
+  setInterval(() => { if (tickets.length) render(); }, 60000);
+
+  init();
+</script>
+</body>
+</html>
